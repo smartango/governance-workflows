@@ -1,0 +1,58 @@
+name: Orchestrate Execution (Reusable)
+
+on:
+  workflow_call:
+    secrets:
+      GOVERNANCE_ENGINE_SSH_KEY:
+        required: true
+
+concurrency:
+  group: gov-orchestrate-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  emit-next-task-issue:
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+      contents: read
+    steps:
+      - name: Check out client repository
+        uses: actions/checkout@v4
+        with:
+          path: client-repo
+
+      - name: Check out private governance-engine via SSH Deploy Key
+        uses: actions/checkout@v4
+        with:
+          repository: smartango/governance-engine
+          ref: main
+          ssh-key: ${{ secrets.GOVERNANCE_ENGINE_SSH_KEY }}
+          path: .governance-tmp
+
+      - name: Parse next backlog task and emit unassigned issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TASK_JSON=$(python3 .governance-tmp/.github/scripts/backlog_parser.py --file client-repo/BACKLOG.md --action next)
+          FOUND=$(echo "$TASK_JSON" | jq -r '.found')
+          if [ "$FOUND" != "true" ]; then
+            echo "Backlog converged (0 pending tasks)."
+            exit 0
+          fi
+
+          TITLE=$(echo "$TASK_JSON" | jq -r '.title')
+          TASK_BODY=$(echo "$TASK_JSON" | jq -r '.body')
+          RULES_BODY=$(cat .governance-tmp/prompts/phase-b-implement-atomic.md)
+          FULL_BODY=$(printf "%s\n\n---\n\n%s" "$TASK_BODY" "$RULES_BODY")
+
+          cd client-repo
+          gh issue create \
+            --title "$TITLE" \
+            --label "coding" \
+            --body "$FULL_BODY"
+
+      - name: Purge temporary directories
+        if: always()
+        run: rm -rf .governance-tmp client-repo
+

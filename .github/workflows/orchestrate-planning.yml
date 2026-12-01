@@ -1,0 +1,51 @@
+name: Orchestrate Planning (Reusable)
+
+on:
+  workflow_call:
+    inputs:
+      target_issue_number:
+        required: false
+        default: ""
+        type: string
+    secrets:
+      GOVERNANCE_ENGINE_SSH_KEY:
+        required: true
+
+concurrency:
+  group: gov-orchestrate-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  inject-planning-prompt:
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+      contents: read
+    steps:
+      - name: Check out private governance-engine via SSH Deploy Key
+        uses: actions/checkout@v4
+        with:
+          repository: smartango/governance-engine
+          ref: main
+          ssh-key: ${{ secrets.GOVERNANCE_ENGINE_SSH_KEY }}
+          path: .governance-tmp
+
+      - name: Create or update unassigned planning issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_ISSUE: ${{ inputs.target_issue_number }}
+        run: |
+          PROMPT_BODY=$(cat .governance-tmp/prompts/phase-a-plan-atomic.md)
+          if [ -n "$TARGET_ISSUE" ]; then
+            gh issue comment "$TARGET_ISSUE" --body "$PROMPT_BODY"
+          else
+            gh issue create \
+              --title "docs(planning): propose next atomic PR candidates in BACKLOG.md" \
+              --label "planning" \
+              --body "$PROMPT_BODY"
+          fi
+
+      - name: Purge governance-engine checkout
+        if: always()
+        run: rm -rf .governance-tmp
+

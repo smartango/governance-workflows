@@ -1,0 +1,98 @@
+name: PR Guardrails & Changelog (Reusable)
+
+on:
+  workflow_call:
+    secrets:
+      GOVERNANCE_ENGINE_SSH_KEY:
+        required: true
+
+concurrency:
+  group: pr-guardrails-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  validate-pr:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Validate Conventional Commit PR Title
+        uses: amannn/action-semantic-pull-request@v5
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        with:
+          types: |
+            feat
+            fix
+            refactor
+            docs
+            test
+            ci
+            chore
+
+      - name: Check out PR code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Enforce docs-only and chore scope boundaries
+        run: |
+          TITLE="${{ github.event.pull_request.title }}"
+          CHANGED=$(git diff --name-only origin/${{ github.base_ref }}...HEAD)
+
+          if [[ "$TITLE" == docs* ]]; then
+            NON_MD=$(echo "$CHANGED" | grep -vE '\.md$' || true)
+            if [ -n "$NON_MD" ]; then
+              echo "::error::PRs starting with 'docs' must modify only Markdown (*.md) files. Found: $NON_MD"
+              exit 1
+            fi
+          fi
+
+          if [[ "$TITLE" == chore* ]]; then
+            SRC_TOUCHED=$(echo "$CHANGED" | grep -E '^src/' || true)
+            if [ -n "$SRC_TOUCHED" ]; then
+              echo "::error::PRs starting with 'chore' must not modify application code under src/. Found: $SRC_TOUCHED"
+              exit 1
+            fi
+          fi
+
+  update-changelog:
+    if: github.actor != 'github-actions[bot]'
+    needs: validate-pr
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Check out private governance-engine default config
+        uses: actions/checkout@v4
+        with:
+          repository: smartango/governance-engine
+          ref: main
+          ssh-key: ${{ secrets.GOVERNANCE_ENGINE_SSH_KEY }}
+          path: .governance-tmp
+
+      - name: Check out PR branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref }}
+          fetch-depth: 0
+
+      - name: Generate CHANGELOG.md from PR title
+        uses: orhun/git-cliff-action@v4
+        with:
+          config: ${{ hashFiles('cliff.toml') != '' && 'cliff.toml' || '.governance-tmp/templates/cliff.toml' }}
+          args: --verbose --with-commit "${{ github.event.pull_request.title }}"
+        env:
+          OUTPUT: CHANGELOG.md
+
+      - name: Purge governance-engine checkout
+        if: always()
+        run: rm -rf .governance-tmp
+
+      - name: Commit CHANGELOG.md to PR branch
+        uses: stefanzweifel/git-auto-commit-action@v5
+        with:
+          file_pattern: CHANGELOG.md
+          commit_message: "docs(changelog): update CHANGELOG.md"
+

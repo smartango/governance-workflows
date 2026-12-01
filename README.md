@@ -41,7 +41,7 @@ jobs:
   guardrails:
     uses: smartango/governance-workflows/.github/workflows/pr-guardrails.yml@main
     secrets:
-      GOVERNANCE_ENGINE_SSH_KEY: \${{ secrets.GOVERNANCE_ENGINE_SSH_KEY }}
+      GOVERNANCE_ENGINE_SSH_KEY: ${{ secrets.GOVERNANCE_ENGINE_SSH_KEY }}
 ```
 
 ---

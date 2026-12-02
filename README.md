@@ -20,7 +20,7 @@ This repository exposes thin, standardized workflow interfaces that connect auth
 
 Access to the underlying governance prompts and parsing engine requires an active **Smartango Governance** subscription and repository authorization:
 
-1. **Install the GitHub App:** Install the **Smartango Governance Engine** GitHub App on the target repository (`owner/repo`).
+1. **Install the GitHub App:** Install the **[Smartango Governance Engine](https://github.com/apps/smartango-governance-engine)** GitHub App on the target repository (`owner/repo`).
 2. **Account Activation:** Once your repository registration is approved by Smartango, automated provisioning configures the required repository secret (`GOVERNANCE_ENGINE_SSH_KEY`), standard labels (`spec`, `planning`, `coding`), and opens a Pull Request with minimal caller workflows.
 3. **Merge & Run:** Merge the onboarding Pull Request to enable automated PR guardrails and on-demand planning/execution dispatch.
 

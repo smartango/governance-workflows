@@ -1,0 +1,30 @@
+name: Check Pending App Installations
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "15 * * * *"
+
+jobs:
+  check-installations:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out governance-workflows
+        uses: actions/checkout@v4
+
+      - name: Generate App token for smartango/governance-engine
+        id: gov-token
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ secrets.SMARTANGO_APP_ID }}
+          private-key: ${{ secrets.SMARTANGO_APP_PRIVATE_KEY }}
+          owner: smartango
+          repositories: governance-engine
+
+      - name: Check pending installations and notify via issue
+        env:
+          SMARTANGO_APP_ID: ${{ secrets.SMARTANGO_APP_ID }}
+          SMARTANGO_APP_PRIVATE_KEY: ${{ secrets.SMARTANGO_APP_PRIVATE_KEY }}
+          GOV_TOKEN: ${{ steps.gov-token.outputs.token }}
+        run: python3 .github/scripts/check_installations.py
+

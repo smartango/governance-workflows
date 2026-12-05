@@ -51,7 +51,7 @@ def github_api(path: str, token: str, method: str = "GET", payload: dict | None 
           raw = resp.read().decode("utf-8")
           return json.loads(raw) if raw else {}
     except urllib.error.HTTPError as exc:
-      raise RuntimeError(f"GitHub API {exc.code} on {path}: {exp.read().decode('utf-8', errors='replace')}") from exc
+      raise RuntimeError(f"GitHub API {exc.code} on {path}: {exc.read().decode('utf-8', errors='replace')}") from exc
 
 
 def main() -> None:

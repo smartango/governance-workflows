@@ -1,4 +1,4 @@
-i#!/usr/bin/env python3
+#!/usr/bin/env python3
 """Check GitHub App installations against active Deploy Keys on smartango/governance-engine."""
 
 from __future__ import annotations

@@ -46,9 +46,12 @@ def github_api(path: str, token: str, method: str = "GET", payload: dict | None 
     }
     data = json.dumps(payload).encode("utf-8") if payload is not None else None
     req = urllib.request.Request(url, data=data, headers=headers, method=method)
-    with urllib.request.urlopen(req) as resp:
-        raw = resp.read().decode("utf-8")
-        return json.loads(raw) if raw else {}
+    try:
+      with urllib.request.urlopen(req) as resp:
+          raw = resp.read().decode("utf-8")
+          return json.loads(raw) if raw else {}
+    except urllib.error.HTTPError as exc:
+      raise RuntimeError(f"GitHub API {exc.code} on {path}: {exp.read().decode('utf-8', errors='replace')}") from exc
 
 
 def main() -> None:

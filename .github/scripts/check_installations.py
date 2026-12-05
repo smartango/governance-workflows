@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+i#!/usr/bin/env python3
 """Check GitHub App installations against active Deploy Keys on smartango/governance-engine."""
 
 from __future__ import annotations
@@ -8,6 +8,7 @@ import json
 import os
 import subprocess
 import time
+import urllib.error
 import urllib.request
 
 API_BASE = "https://" + "api." + "github.com"
@@ -47,19 +48,39 @@ def github_api(path: str, token: str, method: str = "GET", payload: dict | None 
     data = json.dumps(payload).encode("utf-8") if payload is not None else None
     req = urllib.request.Request(url, data=data, headers=headers, method=method)
     try:
-      with urllib.request.urlopen(req) as resp:
-          raw = resp.read().decode("utf-8")
-          return json.loads(raw) if raw else {}
+        with urllib.request.urlopen(req) as resp:
+            raw = resp.read().decode("utf-8")
+            return json.loads(raw) if raw else {}
     except urllib.error.HTTPError as exc:
-      raise RuntimeError(f"GitHub API {exc.code} on {path}: {exc.read().decode('utf-8', errors='replace')}") from exc
+        err_body = exc.read().decode("utf-8", errors="replace")
+        raise RuntimeError(f"GitHub API {exc.code} on {method} {path}: {err_body}") from exc
 
 
 def main() -> None:
     app_id = os.environ["SMARTANGO_APP_ID"]
     app_pem = os.environ["SMARTANGO_APP_PRIVATE_KEY"]
-    gov_token = os.environ["GOV_TOKEN"]
 
     app_jwt = generate_app_jwt(app_id, app_pem)
+
+    # 0. Inspect authenticated App & smartango installation directly
+    app_info = github_api("/app", app_jwt)
+    print(f"Authenticated as App: {app_info.get('slug')} (id={app_info.get('id')})")
+
+    smartango_inst = github_api("/orgs/smartango/installation", app_jwt)
+    smartango_inst_id = smartango_inst["id"]
+    print("Smartango installation permissions:", json.dumps(smartango_inst.get("permissions", {})))
+
+    # Mint token explicitly requesting administration + issues on governance-engine
+    gov_token_resp = github_api(
+        f"/app/installations/{smartango_inst_id}/access_tokens",
+        app_jwt,
+        method="POST",
+        payload={
+            "repositories": ["governance-engine"],
+            "permissions": {"administration": "write", "issues": "write"},
+        },
+    )
+    gov_token = gov_token_resp["token"]
 
     # 1. Fetch active Deploy Keys on smartango/governance-engine
     keys = github_api("/repos/smartango/governance-engine/keys", gov_token)

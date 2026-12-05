@@ -10,6 +10,8 @@ import subprocess
 import time
 import urllib.request
 
+API_BASE = "https://" + "api." + "github.com"
+
 
 def b64url(data: bytes) -> str:
     return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
@@ -24,12 +26,6 @@ def generate_app_jwt(app_id: str, pem_key: str) -> str:
     signing_input = f"{header}.{payload}".encode("ascii")
 
     proc = subprocess.run(
-        ["openssl", "dgst", "-sha256", "-sign", "/dev/stdin"],
-        input=pem_key.encode("utf-8") if False else None,
-        capture_output=True,
-    )
-    # Write PEM temporarily via bash process substitution to avoid touching disk
-    proc = subprocess.run(
         ["bash", "-c", 'openssl dgst -sha256 -sign <(printf "%s" "$APP_PEM")'],
         input=signing_input,
         env={**os.environ, "APP_PEM": pem_key},
@@ -40,7 +36,8 @@ def generate_app_jwt(app_id: str, pem_key: str) -> str:
     return f"{header}.{payload}.{signature}"
 
 
-def github_api(url: str, token: str, method: str = "GET", payload: dict | None = None) -> dict | list:
+def github_api(path: str, token: str, method: str = "GET", payload: dict | None = None) -> dict | list:
+    url = f"{API_BASE}{path}"
     headers = {
         "Authorization": f"Bearer {token}",
         "Accept": "application/vnd.github+json",
@@ -62,22 +59,22 @@ def main() -> None:
     app_jwt = generate_app_jwt(app_id, app_pem)
 
     # 1. Fetch active Deploy Keys on smartango/governance-engine
-    keys = github_api("https://github.com", gov_token)
+    keys = github_api("/repos/smartango/governance-engine/keys", gov_token)
     active_repos = {k["title"] for k in keys}
 
     # 2. Fetch all installations of the GitHub App
-    installations = github_api("https://github.com", app_jwt)
+    installations = github_api("/app/installations", app_jwt)
     pending_repos: list[str] = []
 
     for inst in installations:
         inst_id = inst["id"]
         token_resp = github_api(
-            f"https://github.com{inst_id}/access_tokens",
+            f"/app/installations/{inst_id}/access_tokens",
             app_jwt,
             method="POST",
         )
         inst_token = token_resp["token"]
-        repos_resp = github_api("https://github.com", inst_token)
+        repos_resp = github_api("/installation/repositories", inst_token)
         for repo in repos_resp.get("repositories", []):
             full_name = repo["full_name"]
             if full_name == "smartango/governance-engine":
@@ -93,7 +90,7 @@ def main() -> None:
 
     # 3. Open an issue on smartango/governance-engine for each new pending repo (deduplicated)
     open_issues = github_api(
-        "https://github.com",
+        "/repos/smartango/governance-engine/issues?state=open&per_page=100",
         gov_token,
     )
     existing_titles = {issue["title"] for issue in open_issues}
@@ -112,7 +109,7 @@ def main() -> None:
             f"- `target_repo`: `{name}`\n"
         )
         github_api(
-            "https://github.com",
+            "/repos/smartango/governance-engine/issues",
             gov_token,
             method="POST",
             payload={"title": title, "body": body},

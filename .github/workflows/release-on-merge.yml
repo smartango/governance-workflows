@@ -1,0 +1,60 @@
+name: Release & Changelog on Merge (Reusable)
+
+on:
+  workflow_call:
+    secrets:
+      GOVERNANCE_ENGINE_SSH_KEY:
+        required: true
+
+concurrency:
+  group: auto-release-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Check out private governance-engine config
+        uses: actions/checkout@v4
+        with:
+          repository: smartango/governance-engine
+          ref: main
+          ssh-key: ${{ secrets.GOVERNANCE_ENGINE_SSH_KEY }}
+          path: .governance-tmp
+
+      - name: Check out target repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Compute next SemVer tag and update CHANGELOG.md
+        id: cliff
+        uses: orhun/git-cliff-action@v4
+        with:
+          config: ${{ hashFiles('cliff.toml') != '' && 'cliff.toml' || '.governance-tmp/templates/cliff.toml' }}
+          args: --verbose --bump --unreleased --prepend CHANGELOG.md
+        env:
+          OUTPUT: CHANGELOG.md
+
+      - name: Purge governance-engine checkout
+        if: always()
+        run: rm -rf .governance-tmp
+
+      - name: Commit CHANGELOG.md to main
+        if: steps.cliff.outputs.version != ''
+        uses: stefanzweifel/git-auto-commit-action@v5
+        with:
+          file_pattern: CHANGELOG.md
+          commit_message: "docs(changelog): release ${{ steps.cliff.outputs.version }}"
+
+      - name: Create GitHub Release and Git Tag
+        if: steps.cliff.outputs.version != ''
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.cliff.outputs.version }}
+          name: ${{ steps.cliff.outputs.version }}
+          body: ${{ steps.cliff.outputs.content }}
+
